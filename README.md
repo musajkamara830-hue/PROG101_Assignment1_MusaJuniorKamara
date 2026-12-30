@@ -1,5 +1,5 @@
-# PROG101-Individual-Assignments
-PROG101 Principles of Programming Logic and Design, individual assignment
+# Clinic Appointment and Queue Management System
+PROG101 Principles of Programming Logic and Design, Clinic Appointment and Queue Management System
 **Module:** PROG101 Principles of Programming Logic and Design
 
 **Student Name:** Musa Junior Kamara
