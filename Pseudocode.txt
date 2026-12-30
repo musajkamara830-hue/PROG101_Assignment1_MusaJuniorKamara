@@ -1,0 +1,215 @@
+PSEUDOCODE
+Each day starts with an empty queue. Patient and appointment records are assumed to be saved between days.
+
+PROGRAM ClinicQueueSystem
+CONSTANT INTEGER MAX_PATIENTS = 2000
+CONSTANT INTEGER MAX_RECORDS = 5000
+CONSTANT INTEGER MAX_DAILY_BOOKINGS = 40
+CONSTANT INTEGER EMERGENCY = 1
+CONSTANT INTEGER PRIORITY = 2
+CONSTANT INTEGER GENERAL = 3
+CONSTANT INTEGER CHILD_AGE = 5
+CONSTANT INTEGER ELDER_AGE = 60
+
+// Patient records (same position = same patient)
+DECLARE STRING patientID[MAX_PATIENTS], patientName[MAX_PATIENTS], patientPhone[MAX_PATIENTS]
+DECLARE INTEGER patientAge[MAX_PATIENTS]
+DECLARE INTEGER patientCount = 0
+
+// Appointment records
+DECLARE STRING apptPatientID[MAX_RECORDS], apptStatus[MAX_RECORDS]
+DECLARE DATE apptDate[MAX_RECORDS]
+DECLARE INTEGER apptCount = 0
+
+// Today's queue
+DECLARE STRING queueName[MAX_RECORDS], queueStatus[MAX_RECORDS]
+DECLARE INTEGER queuePriority[MAX_RECORDS]
+DECLARE INTEGER queueCount = 0
+
+MODULE Main()
+    DECLARE INTEGER choice
+    REPEAT
+        DISPLAY "1.Register 2.Book 3.Check In 4.Call Next 5.Daily Report 6.Exit"
+        INPUT choice
+        SELECT choice
+            CASE 1: CALL RegisterPatient()
+            CASE 2: CALL BookAppointment()
+            CASE 3: CALL CheckInPatient()
+            CASE 4: CALL CallNextPatient()
+            CASE 5: CALL DailyReport()
+            CASE 6: DISPLAY "Goodbye"
+            DEFAULT: DISPLAY "Invalid choice. Try again."
+        END SELECT
+    UNTIL choice == 6
+END MODULE
+
+FUNCTION INTEGER FindPatient(STRING name, STRING phone)
+    FOR i = 0 TO patientCount - 1
+        IF patientName[i] == name AND patientPhone[i] == phone THEN
+            RETURN i
+        END IF
+    END FOR
+    RETURN -1
+END FUNCTION
+
+MODULE RegisterPatient()
+    DECLARE STRING name, phone
+    DECLARE INTEGER age
+    INPUT name, phone
+    IF FindPatient(name, phone) != -1 THEN
+        DISPLAY "Patient already registered"
+    ELSE IF patientCount == MAX_PATIENTS THEN
+        DISPLAY "Patient register is full"
+    ELSE
+        INPUT age
+        WHILE age < 0 OR age > 120
+            DISPLAY "Invalid age. Enter 0 to 120."
+            INPUT age
+        END WHILE
+        patientID[patientCount] = "P" + FormatNumber(patientCount + 1)
+        patientName[patientCount] = name
+        patientPhone[patientCount] = phone
+        patientAge[patientCount] = age
+        DISPLAY "Registered. ID: ", patientID[patientCount]
+        patientCount = patientCount + 1
+    END IF
+END MODULE
+
+FUNCTION BOOLEAN IsSlotAvailable(DATE visitDate)
+    DECLARE INTEGER booked = 0
+    FOR i = 0 TO apptCount - 1
+        IF apptDate[i] == visitDate AND apptStatus[i] != "Cancelled" THEN
+            booked = booked + 1
+        END IF
+    END FOR
+    RETURN booked < MAX_DAILY_BOOKINGS
+END FUNCTION
+
+FUNCTION BOOLEAN HasBooking(STRING id, DATE visitDate)
+    FOR i = 0 TO apptCount - 1
+        IF apptPatientID[i] == id AND apptDate[i] == visitDate AND apptStatus[i] == "Booked" THEN
+            RETURN TRUE
+        END IF
+    END FOR
+    RETURN FALSE
+END FUNCTION
+
+MODULE BookAppointment()
+    DECLARE STRING name, phone
+    DECLARE DATE visitDate
+    DECLARE INTEGER p
+    INPUT name, phone
+    p = FindPatient(name, phone)
+    IF p == -1 THEN
+        DISPLAY "Please register first"
+    ELSE IF apptCount == MAX_RECORDS THEN
+        DISPLAY "Appointment book is full"
+    ELSE
+        INPUT visitDate
+        WHILE visitDate < Today()
+            DISPLAY "Date is in the past"
+            INPUT visitDate
+        END WHILE
+        WHILE NOT HasBooking(patientID[p], visitDate) AND NOT IsSlotAvailable(visitDate)
+            visitDate = NextClinicDay(visitDate)
+        END WHILE
+        IF HasBooking(patientID[p], visitDate) THEN
+            DISPLAY "Already booked for ", visitDate
+        ELSE
+            apptPatientID[apptCount] = patientID[p]
+            apptDate[apptCount] = visitDate
+            apptStatus[apptCount] = "Booked"
+            apptCount = apptCount + 1
+            DISPLAY "Appointment confirmed for ", visitDate
+        END IF
+    END IF
+END MODULE
+
+FUNCTION INTEGER AssignPriority(INTEGER age, BOOLEAN pregnant, BOOLEAN disabled)
+    IF age < CHILD_AGE OR age >= ELDER_AGE OR pregnant OR disabled THEN
+        RETURN PRIORITY
+    ELSE
+        RETURN GENERAL
+    END IF
+END FUNCTION
+
+MODULE AddToQueue(STRING name, INTEGER level)
+    queueName[queueCount] = name
+    queuePriority[queueCount] = level
+    queueStatus[queueCount] = "Waiting"
+    queueCount = queueCount + 1
+    DISPLAY "Queue number: ", queueCount, " Priority: ", level
+END MODULE
+
+MODULE CheckInPatient()
+    DECLARE STRING name, phone
+    DECLARE BOOLEAN dangerSign, pregnant, disabled
+    DECLARE INTEGER p
+    IF queueCount == MAX_RECORDS THEN
+        DISPLAY "Queue is full. Inform the nurse."
+        RETURN
+    END IF
+    INPUT dangerSign // e.g. unconscious, heavy bleeding, hard to breathe
+    INPUT name
+    IF dangerSign THEN
+        DISPLAY "EMERGENCY: call the nurse now"
+        CALL AddToQueue(name, EMERGENCY) // register after treatment
+    ELSE
+        INPUT phone
+        p = FindPatient(name, phone)
+        IF p == -1 THEN
+            CALL RegisterPatient()
+            p = FindPatient(name, phone)
+        END IF
+        IF p != -1 THEN
+            INPUT pregnant, disabled
+            CALL AddToQueue(name, AssignPriority(patientAge[p], pregnant, disabled))
+            FOR i = 0 TO apptCount - 1
+                IF apptPatientID[i] == patientID[p] AND apptDate[i] == Today()
+                        AND apptStatus[i] == "Booked" THEN
+                    apptStatus[i] = "Attended"
+                END IF
+            END FOR
+        END IF
+    END IF
+END MODULE
+
+MODULE CallNextPatient()
+    DECLARE INTEGER best = -1
+    FOR i = 0 TO queueCount - 1
+        IF queueStatus[i] == "Waiting" THEN
+            IF best == -1 THEN
+                best = i
+            ELSE IF queuePriority[i] < queuePriority[best] THEN
+                best = i
+            END IF
+        END IF
+    END FOR
+    IF best == -1 THEN
+        DISPLAY "No patients waiting"
+    ELSE
+        DISPLAY "Now serving number ", best + 1, ": ", queueName[best]
+        queueStatus[best] = "Seen"
+    END IF
+END MODULE
+
+MODULE DailyReport()
+    DECLARE INTEGER seen = 0, waiting = 0, emergencies = 0, missed = 0
+    FOR i = 0 TO queueCount - 1
+        IF queueStatus[i] == "Seen" THEN
+            seen = seen + 1
+        ELSE
+            waiting = waiting + 1
+        END IF
+        IF queuePriority[i] == EMERGENCY THEN
+            emergencies = emergencies + 1
+        END IF
+    END FOR
+    FOR i = 0 TO apptCount - 1
+        IF apptDate[i] == Today() AND apptStatus[i] == "Booked" THEN
+            missed = missed + 1
+        END IF
+    END FOR
+    DISPLAY "Arrived: ", queueCount, " Seen: ", seen, " Waiting: ", waiting
+    DISPLAY "Emergencies: ", emergencies, " Not yet arrived: ", missed
+END MODULE
