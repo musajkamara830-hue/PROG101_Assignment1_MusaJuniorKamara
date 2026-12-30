@@ -14,4 +14,4 @@ A logical design for organising patient queues at a government health facility i
 - Book an appointment
 - Check in a patient
 - Call the next patient
-- Produce a daily report
+- Produce a daily report.
